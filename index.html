@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d2137">
+<title>Startbahn-Simulator · NwT Kl. 8</title>
+<style>
+:root{
+  --bg:#0d2137; --panel:#14324f; --panel-2:#0f2841; --line:rgba(160,205,240,.22);
+  --accent:#38bdf8; --accent-2:#f97316; --good:#4ade80; --bad:#fb7185;
+  --text:#eef6fb; --muted:#9fb6cc;
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+html{ background:var(--bg); -webkit-text-size-adjust:100%; }
+body{
+  min-height:100vh; min-height:100dvh;
+  color:var(--text); background:var(--bg);
+  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  padding:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+          max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  display:flex; flex-direction:column; gap:12px;
+}
+header h1{ font-size:26px; line-height:1.2; }
+header p{ font-size:19px; color:var(--muted); margin-top:4px; line-height:1.35; }
+header p b{ color:var(--text); }
+
+/* Hochformat (iPad hochkant, Handy): alles untereinander, Bedienung zweispaltig */
+#sim{ grid-template-areas:"scene" "bars" "msg" "ctrl"; }
+#sim .sim-ctrl{ display:grid; grid-template-columns:1fr 1fr; }
+#sim .sim-ctrl .sim-inv, #sim .sim-ctrl .sim-start{ min-height:64px; }
+
+/* Querformat: Szene links, Bedienung rechts */
+@media (orientation:landscape) and (min-width:900px){
+  #sim{ grid-template-columns:1fr 330px; grid-template-areas:"scene ctrl" "bars ctrl" "msg ctrl"; align-items:start; }
+  #sim .sim-ctrl{ display:flex; }
+}
+@media (max-width:560px){
+  #sim .sim-ctrl{ grid-template-columns:1fr; }
+  .sim-bar{ grid-template-columns:80px 1fr 100px !important; }
+}
+/* Startbahn-Simulator: Aussehen der Bausteine (Anordnung legt die jeweilige Seite fest) */
+.sim{ display:grid; gap:12px; }
+.sim-scene{ grid-area:scene; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:#6fb9ea; }
+.sim-scene svg{ display:block; width:100%; height:auto; }
+.sim-bars{ grid-area:bars; display:flex; flex-direction:column; gap:8px;
+  background:var(--panel-2); border:1px solid var(--line); border-radius:14px; padding:12px 16px; }
+.sim-bar{ display:grid; grid-template-columns:96px 1fr 118px; align-items:center; gap:12px; }
+.sim-bl{ font-size:19px; font-weight:700; }
+.sim-bar b{ font-size:22px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sim-track{ position:relative; height:26px; border-radius:7px; background:rgba(255,255,255,.08); }
+.sim-fill{ position:absolute; left:0; top:0; bottom:0; border-radius:7px; transition:width .12s; }
+.sim-fg{ background:#f97316; }
+.sim-fl.gut{ background:#4ade80; }
+.sim-fl.knapp{ background:#facc15; }
+.sim-fl.neg{ background:#fb7185; }
+.sim-mark{ position:absolute; top:-5px; bottom:-5px; width:0; border-left:3px dashed #f97316; }
+.sim-status{ font-size:18px; color:var(--muted); }
+.sim-status b{ color:#fff; }
+.sim-msg{ grid-area:msg; font-size:19px; line-height:1.35; padding:10px 16px; border-radius:12px;
+  background:rgba(56,189,248,.10); border-left:6px solid var(--accent); min-height:52px; }
+.sim-msg.gut{ background:rgba(74,222,128,.13); border-left-color:var(--good); }
+.sim-msg.schlecht{ background:rgba(251,113,133,.13); border-left-color:var(--bad); }
+.sim-ctrl{ grid-area:ctrl; display:flex; flex-direction:column; gap:10px; }
+.sim-box{ background:var(--panel-2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; }
+.sim-lbl{ display:flex; justify-content:space-between; align-items:baseline; font-size:19px; font-weight:600; }
+.sim-lbl b{ color:var(--accent); font-size:22px; }
+.sim-warn{ visibility:hidden; color:#fb7185; font-weight:800; font-size:18px; }
+.sim-warn.an{ visibility:visible; }
+.sim-seg{ display:flex; gap:8px; margin-top:8px; }
+.sim button{ min-height:56px; font-family:inherit; font-size:19px; font-weight:700; cursor:pointer;
+  color:var(--text); background:var(--panel); border:2px solid var(--line); border-radius:12px;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.sim-seg button{ flex:1; }
+.sim button.on{ background:var(--accent); color:#06263a; border-color:var(--accent); }
+.sim-inv.on{ background:#fb7185 !important; border-color:#fb7185 !important; color:#3b0712 !important; }
+.sim-inv b{ color:inherit; }
+.sim-start{ background:var(--good) !important; color:#052e16 !important; border-color:var(--good) !important; font-size:23px !important; }
+.sim button:disabled, .sim input:disabled{ opacity:.45; cursor:default; }
+.sim input[type=range]{ -webkit-appearance:none; appearance:none; width:100%; height:56px; background:transparent; margin:0; touch-action:manipulation; }
+.sim input[type=range]::-webkit-slider-runnable-track{ height:10px; border-radius:5px; background:linear-gradient(90deg, var(--panel), var(--accent)); }
+.sim input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:52px; height:52px; margin-top:-21px;
+  border-radius:50%; background:#fff; border:5px solid var(--accent); box-shadow:0 3px 10px rgba(0,0,0,.45); }
+.sim input[type=range]::-moz-range-track{ height:10px; border-radius:5px; background:linear-gradient(90deg, var(--panel), var(--accent)); }
+.sim input[type=range]::-moz-range-thumb{ width:52px; height:52px; border-radius:50%; background:#fff; border:5px solid var(--accent); }
+
+</style>
+</head>
+<body>
+<header>
+  <h1>✈️ Startbahn-Simulator</h1>
+  <p><b>Findet heraus: Was braucht ein Flugzeug, um abzuheben?</b> Ändert immer nur <b>eine</b> Einstellung und drückt dann auf Start.</p>
+</header>
+<main id="sim"></main>
+
+<script>
+/* ---------------------------------------------------------------------------
+   Fluegelprofil zeichnen (NACA 4412: 4 % Woelbung, 12 % Dicke)
+
+   profil(c, px, py, a, opt) liefert ein Objekt mit
+     d   : SVG-Pfad des Profils
+     pt  : Funktion (u, v) -> [x, y] fuer Punkte im Profil-Koordinatensystem
+           (u = Anteil der Sehne ab der Nase, v = Hoehe als Anteil der Sehne)
+   c       Sehnenlaenge in Pixeln
+   px, py  Drehpunkt bei 25 % der Sehne
+   a       Anstellwinkel in Grad, positiv = Nase hoch
+   opt.flip  gewoelbte Seite unten (Rennwagen, "verkehrt herum")
+   opt.right Nase zeigt nach rechts (Flugzeug fliegt nach rechts)
+
+   Pfade mit dem Attribut data-profil="c,x,y,a[,flip][,right]" werden beim
+   Laden automatisch gefuellt.
+   --------------------------------------------------------------------------- */
+function profil(c, px, py, a, opt) {
+  opt = opt || {};
+  var m = 0.04, p = 0.4, t = 0.12, N = 40;
+  var r = a * Math.PI / 180, ca = Math.cos(r), sa = Math.sin(r);
+  var sx = opt.right ? -1 : 1, sy = opt.flip ? -1 : 1;
+
+  function pt(u, v) {
+    var a1 = (u - 0.25) * c, b1 = v * c;
+    var X = a1 * ca + b1 * sa;          // Drehung: Nase hoch
+    var Y = -(-a1 * sa + b1 * ca);      // SVG: y zeigt nach unten
+    return [px + sx * X, py + sy * Y];
+  }
+  function yc(x)  { return x < p ? m / (p * p) * (2 * p * x - x * x) : m / ((1 - p) * (1 - p)) * ((1 - 2 * p) + 2 * p * x - x * x); }
+  function dyc(x) { return x < p ? 2 * m / (p * p) * (p - x) : 2 * m / ((1 - p) * (1 - p)) * (p - x); }
+  function yt(x)  { return 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x); }
+
+  var oben = [], unten = [];
+  for (var i = 0; i <= N; i++) {
+    var x = (1 - Math.cos(Math.PI * i / N)) / 2;
+    var th = Math.atan(dyc(x)), h = yt(x);
+    oben.push(pt(x - h * Math.sin(th), yc(x) + h * Math.cos(th)));
+    unten.push(pt(x + h * Math.sin(th), yc(x) - h * Math.cos(th)));
+  }
+  var pts = oben.reverse().concat(unten.slice(1));
+  var d = "M" + pts.map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join("L") + "Z";
+  return { d: d, pt: pt, yc: yc, yt: yt };
+}
+
+function profileZeichnen(root) {
+  (root || document).querySelectorAll("[data-profil]").forEach(function (el) {
+    var w = el.getAttribute("data-profil").split(",");
+    el.setAttribute("d", profil(+w[0], +w[1], +w[2], +w[3],
+      { flip: w.indexOf("flip") > 3, right: w.indexOf("right") > 3 }).d);
+  });
+}
+
+/* ===========================================================================
+   Startbahn-Simulator – Rechenmodell und Darstellung
+   (identisch in der Praesentation, Folie 9, und in simulator/index.html)
+
+   Modell:  Auftrieb = K * v^2 * Flaeche * c(Anstellwinkel)
+     v        Geschwindigkeit in km/h
+     Flaeche  klein 0,7 · mittel 1,0 · gross 1,4 (relativ)
+     c(a)     steigt linear: 0,1 bei 0° bis 0,9 bei 16°;
+              darueber reisst die Stroemung ab: c faellt auf 0,1 und weniger.
+     K        1/500 kN pro (km/h)^2
+   Gewicht: 18 kN (Flugzeug mit rund 1,8 t).
+
+   Folgen (mittel, 8°):  Auftrieb = v^2 / 1000 kN
+     - doppelte Geschwindigkeit -> exakt vierfacher Auftrieb
+       (70 -> 4,9 kN, 140 -> 19,6 kN; 100 -> 10,0 kN, 200 -> 40,0 kN)
+     - Abheben ab 134 km/h (klein ab 160 km/h, gross ab 113 km/h)
+   Profil verkehrt herum: derselbe Betrag mit umgekehrtem Vorzeichen (Abtrieb).
+   =========================================================================== */
+
+var SIM_MODELL = (function () {
+  var GEWICHT = 18;
+  var K = 1 / 500;
+  var FLAECHE = { klein: 0.7, mittel: 1.0, gross: 1.4 };
+  var ABRISS = 16;
+
+  function cWert(a) {
+    if (a <= ABRISS) return 0.1 + 0.05 * a;
+    return Math.max(0.02, 0.1 - 0.02 * (a - 17));     // Stroemungsabriss
+  }
+  function auftrieb(v, flaeche, a, verkehrt) {
+    var L = K * v * v * FLAECHE[flaeche] * cWert(a);
+    return verkehrt ? -L : L;
+  }
+  // Ab welcher Geschwindigkeit ist der Auftrieb groesser als das Gewicht?
+  function abhebeTempo(flaeche, a) {
+    return Math.sqrt(GEWICHT / (K * FLAECHE[flaeche] * cWert(a)));
+  }
+  return { GEWICHT: GEWICHT, ABRISS: ABRISS, FLAECHE: FLAECHE,
+           cWert: cWert, auftrieb: auftrieb, abhebeTempo: abhebeTempo };
+})();
+
+function StartbahnSim(root) {
+  "use strict";
+  var M = SIM_MODELL;
+  var SKALA = 60;                       // Balken: 0 bis 60 kN
+  var X0 = 120, XENDE = 815, BODEN = 270, GROESSE = 1.3;
+  var T_BESCHL = 3, T_GESAMT = 4;       // Sekunden Animation: Beschleunigen, dann Ausrollen bis zum Ende
+
+  function kn(x) { return x.toFixed(1).replace(".", ",") + " kN"; }
+
+  root.classList.add("sim");
+  root.innerHTML =
+  '<div class="sim-scene">' +
+  '<svg viewBox="0 0 1000 340" role="img" aria-label="Startbahn mit Flugzeug">' +
+    '<defs><linearGradient id="simHimmel" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#6fb9ea"/><stop offset="1" stop-color="#d6eefa"/></linearGradient></defs>' +
+    '<rect width="1000" height="340" fill="url(#simHimmel)"/>' +
+    '<g fill="#fff" opacity=".9"><ellipse cx="420" cy="70" rx="60" ry="18"/><ellipse cx="455" cy="58" rx="38" ry="20"/>' +
+      '<ellipse cx="640" cy="120" rx="48" ry="14"/><ellipse cx="668" cy="110" rx="28" ry="15"/></g>' +
+    '<path d="M0,250 Q120,205 260,240 T560,232 T840,228 T1000,236 L1000,272 L0,272 Z" fill="#8fc27c"/>' +
+    '<rect y="266" width="1000" height="74" fill="#5c9a49"/>' +
+    '<rect x="30" y="268" width="870" height="30" rx="3" fill="#474c55"/>' +
+    '<line x1="40" y1="283" x2="860" y2="283" stroke="#f4f4f4" stroke-width="3" stroke-dasharray="26 22"/>' +
+    '<g fill="#f4f4f4">' + [0, 1, 2, 3].map(function (i) { return '<rect x="870" y="' + (271 + i * 7) + '" width="24" height="4"/>'; }).join("") + '</g>' +
+    '<g><rect x="912" y="236" width="6" height="34" fill="#ddd"/><rect x="962" y="236" width="6" height="34" fill="#ddd"/>' +
+      '<rect x="904" y="232" width="72" height="16" fill="#e11d48"/><rect x="916" y="232" width="12" height="16" fill="#fff"/><rect x="940" y="232" width="12" height="16" fill="#fff"/>' +
+      '<rect x="964" y="232" width="12" height="16" fill="#fff"/>' +
+      '<text x="940" y="222" font-size="17" font-weight="700" fill="#7f1d1d" text-anchor="middle">Bahnende</text></g>' +
+    '<g class="sim-flieger">' +
+      '<path d="M-74,-50 L-82,-80 L-66,-80 L-46,-44 Z" fill="#e2e8f0" stroke="#334155" stroke-width="2"/>' +
+      '<path d="M-78,-50 L-28,-40 L-6,-52 L34,-52 Q52,-50 58,-38 L60,-26 Q58,-16 46,-15 L-14,-14 L-40,-22 Z" fill="#f8fafc" stroke="#334155" stroke-width="2.5"/>' +
+      '<path d="M-2,-48 L28,-48 Q40,-46 44,-38 L-2,-38 Z" fill="#7dd3fc" stroke="#334155" stroke-width="1.5"/>' +
+      '<rect x="-84" y="-52" width="22" height="4" rx="2" fill="#94a3b8"/>' +
+      '<path d="M-60,-40 L40,-40" stroke="#f97316" stroke-width="4"/>' +
+      '<line x1="8" y1="-58" x2="-6" y2="-30" stroke="#64748b" stroke-width="2.5"/>' +
+      '<path class="sim-fluegel" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2"/>' +
+      '<line x1="4" y1="-16" x2="0" y2="-7" stroke="#334155" stroke-width="3"/><line x1="44" y1="-16" x2="44" y2="-7" stroke="#334155" stroke-width="3"/>' +
+      '<circle cx="0" cy="-7" r="7" fill="#1e293b"/><circle cx="44" cy="-6" r="6" fill="#1e293b"/>' +
+      '<rect x="58" y="-30" width="6" height="8" fill="#475569"/>' +
+      '<ellipse class="sim-prop" cx="65" cy="-26" rx="3" ry="22" fill="#334155" opacity=".85"/>' +
+    '</g>' +
+    '<g class="sim-pfeile">' +
+      '<line class="sim-pl" stroke-width="7" stroke-linecap="round"/><polygon class="sim-plk"/>' +
+      '<line class="sim-pg" stroke="#f97316" stroke-width="7" stroke-linecap="round"/><polygon class="sim-pgk" fill="#f97316"/>' +
+    '</g>' +
+    '<g transform="translate(14,12)">' +
+      '<rect width="270" height="134" rx="12" fill="rgba(7,21,40,.84)"/>' +
+      '<text x="14" y="26" font-size="18" font-weight="700" fill="#eef6fb">Flügelprofil</text>' +
+      '<text class="sim-iwinkel" x="256" y="26" font-size="18" font-weight="700" fill="#38bdf8" text-anchor="end">8°</text>' +
+      '<g stroke="#7dd3fc" stroke-width="2" fill="#7dd3fc" opacity=".8">' +
+        '<line x1="258" y1="58" x2="230" y2="58"/><polygon points="222,58 232,53 232,63"/>' +
+        '<line x1="258" y1="104" x2="230" y2="104"/><polygon points="222,104 232,99 232,109"/></g>' +
+      '<text x="240" y="126" font-size="13" fill="#9fb6cc" text-anchor="middle">Fahrtwind</text>' +
+      '<path class="sim-iprofil" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>' +
+      '<g class="sim-iabriss" fill="none" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round">' +
+        '<path d="M58,62 q-8,-10 -16,0 t-16,0"/><path d="M60,80 q-8,-10 -16,0 t-16,0"/><path d="M50,46 q-6,-8 -12,0 t-12,0"/></g>' +
+    '</g>' +
+    '<g transform="translate(716,12)">' +
+      '<rect width="270" height="134" rx="12" fill="rgba(7,21,40,.84)"/>' +
+      '<text x="14" y="26" font-size="18" font-weight="700" fill="#eef6fb">Draufsicht</text>' +
+      '<text class="sim-iflaeche" x="256" y="26" font-size="18" font-weight="700" fill="#38bdf8" text-anchor="end">mittel</text>' +
+      '<rect class="sim-iflg" x="85" y="62" width="100" height="22" rx="6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>' +
+      '<rect x="128" y="40" width="14" height="88" rx="6" fill="#f8fafc"/>' +
+      '<rect x="114" y="114" width="42" height="9" rx="3" fill="#94a3b8"/>' +
+    '</g>' +
+    '<text class="sim-tempo" x="500" y="40" font-size="26" font-weight="800" fill="#0c2a44" text-anchor="middle"></text>' +
+  '</svg></div>' +
+  '<div class="sim-bars">' +
+    '<div class="sim-bar"><span class="sim-bl">Gewicht</span><div class="sim-track"><div class="sim-fill sim-fg"></div></div><b class="sim-wg">' + kn(M.GEWICHT) + '</b></div>' +
+    '<div class="sim-bar"><span class="sim-bl sim-ln">Auftrieb</span><div class="sim-track"><div class="sim-fill sim-fl"></div><i class="sim-mark"></i></div><b class="sim-wl"></b></div>' +
+    '<div class="sim-status"></div>' +
+  '</div>' +
+  '<div class="sim-msg" aria-live="polite"></div>' +
+  '<div class="sim-ctrl">' +
+    '<div class="sim-box"><div class="sim-lbl"><span>Geschwindigkeit</span><b class="sim-vw"></b></div>' +
+      '<input type="range" class="sim-v" min="0" max="250" step="10" value="100" aria-label="Geschwindigkeit in km/h"></div>' +
+    '<div class="sim-box"><div class="sim-lbl"><span>Flügelfläche</span></div>' +
+      '<div class="sim-seg"><button type="button" data-fl="klein">klein</button><button type="button" data-fl="mittel">mittel</button><button type="button" data-fl="gross">groß</button></div></div>' +
+    '<div class="sim-box"><div class="sim-lbl"><span>Anstellwinkel</span><b class="sim-aw"></b></div>' +
+      '<input type="range" class="sim-a" min="0" max="20" step="1" value="8" aria-label="Anstellwinkel in Grad">' +
+      '<div class="sim-warn">⚠ Strömung reißt ab!</div></div>' +
+    '<button type="button" class="sim-inv" aria-pressed="false"></button>' +
+    '<button type="button" class="sim-start">▶ Start</button>' +
+  '</div>';
+
+  function $(sel) { return root.querySelector(sel); }
+  var st = { v: 100, fl: "mittel", a: 8, inv: false };
+  var lauf = null;              // laufende Animation
+  var ergebnis = "";            // Text nach dem Lauf
+
+  var elV = $(".sim-v"), elA = $(".sim-a"), elInv = $(".sim-inv"), elStart = $(".sim-start");
+  var segKnoepfe = Array.prototype.slice.call(root.querySelectorAll(".sim-seg button"));
+
+  /* --- Anzeigen -------------------------------------------------------- */
+
+  function zeichneFlieger(x, hoehe, nick) {
+    $(".sim-flieger").setAttribute("transform",
+      "translate(" + x.toFixed(1) + "," + (BODEN - hoehe).toFixed(1) + ") rotate(" + (-nick).toFixed(1) + ") scale(" + GROESSE + ")");
+  }
+
+  function zeichnePfeile(x, hoehe, L) {
+    var cx = x + 10 * GROESSE, cy = BODEN - hoehe - 66 * GROESSE;
+    var lenL = Math.min(130, Math.abs(L) * 2.4), lenG = M.GEWICHT * 2.4;
+    var pl = $(".sim-pl"), plk = $(".sim-plk");
+    var farbe = L < 0 ? "#e11d48" : (L > M.GEWICHT ? "#16a34a" : "#ca8a04");
+    var richt = L < 0 ? 1 : -1;
+    var ende = cy + richt * lenL;
+    pl.setAttribute("x1", cx); pl.setAttribute("y1", cy); pl.setAttribute("x2", cx); pl.setAttribute("y2", ende);
+    pl.setAttribute("stroke", farbe); plk.setAttribute("fill", farbe);
+    plk.setAttribute("points", lenL < 2 ? "" : (cx - 11) + "," + ende + " " + (cx + 11) + "," + ende + " " + cx + "," + (ende + richt * 16));
+    pl.style.display = lenL < 2 ? "none" : "";
+    var gx = cx - 30, gy = BODEN - hoehe - 30;
+    var pg = $(".sim-pg");
+    pg.setAttribute("x1", gx); pg.setAttribute("y1", gy); pg.setAttribute("x2", gx); pg.setAttribute("y2", gy + lenG);
+    $(".sim-pgk").setAttribute("points", (gx - 11) + "," + (gy + lenG) + " " + (gx + 11) + "," + (gy + lenG) + " " + gx + "," + (gy + lenG + 16));
+  }
+
+  function zeigeKraefte(v) {
+    var L = M.auftrieb(v, st.fl, st.a, st.inv);
+    $(".sim-fg").style.width = (M.GEWICHT / SKALA * 100) + "%";
+    var fl = $(".sim-fl");
+    fl.style.width = Math.min(100, Math.abs(L) / SKALA * 100) + "%";
+    fl.className = "sim-fill sim-fl " + (L < 0 ? "neg" : L > M.GEWICHT ? "gut" : "knapp");
+    $(".sim-mark").style.left = (M.GEWICHT / SKALA * 100) + "%";
+    $(".sim-ln").textContent = L < 0 ? "Abtrieb" : "Auftrieb";
+    $(".sim-wl").textContent = (L < 0 ? "−" : "") + kn(Math.abs(L)) + (Math.abs(L) > SKALA ? " ▸" : "");
+    var s;
+    if (L < 0) s = "Bei " + Math.round(v) + " km/h: <b>Abtrieb</b>, die Kraft zeigt nach unten.";
+    else if (L > M.GEWICHT) s = "Bei " + Math.round(v) + " km/h: Auftrieb <b>größer</b> als Gewicht.";
+    else s = "Bei " + Math.round(v) + " km/h: Auftrieb <b>kleiner</b> als Gewicht.";
+    $(".sim-status").innerHTML = s;
+    return L;
+  }
+
+  function zeigeEinstellungen() {
+    $(".sim-vw").textContent = st.v + " km/h";
+    $(".sim-aw").textContent = st.a + "°";
+    $(".sim-iwinkel").textContent = st.a + "°" + (st.inv ? " · verkehrt" : "");
+    segKnoepfe.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-fl") === st.fl); });
+    elInv.setAttribute("aria-pressed", st.inv ? "true" : "false");
+    elInv.classList.toggle("on", st.inv);
+    elInv.innerHTML = "Profil verkehrt herum: <b>" + (st.inv ? "an" : "aus") + "</b>";
+    var abriss = st.a > M.ABRISS;
+    $(".sim-warn").classList.toggle("an", abriss);
+    $(".sim-iabriss").style.display = abriss ? "" : "none";
+    $(".sim-fluegel").setAttribute("d", profil(54, 10, -60, st.a, { right: true, flip: st.inv }).d);
+    $(".sim-iprofil").setAttribute("d", profil(150, 134, 82, st.a, { right: true, flip: st.inv }).d);
+    var breite = { klein: 70, mittel: 100, gross: 140 }[st.fl];
+    var r = $(".sim-iflg");
+    r.setAttribute("width", breite); r.setAttribute("x", 135 - breite / 2);
+    $(".sim-iflaeche").textContent = { klein: "klein", mittel: "mittel", gross: "groß" }[st.fl];
+  }
+
+  function aufStart() {
+    lauf = null;
+    ergebnis = "";
+    zeichneFlieger(X0, 0, 0);
+    var L = zeigeKraefte(st.v);
+    zeichnePfeile(X0, 0, L);
+    $(".sim-tempo").textContent = "";
+    $(".sim-msg").className = "sim-msg";
+    $(".sim-msg").innerHTML = "Stellt die Regler ein und drückt auf <b>Start</b>.";
+    elStart.innerHTML = "▶ Start";
+    setzeGesperrt(false);
+  }
+
+  function setzeGesperrt(an) {
+    [elV, elA, elInv].concat(segKnoepfe).forEach(function (el) { el.disabled = an; });
+  }
+
+  /* --- Startlauf ------------------------------------------------------- */
+  /* Das Flugzeug beschleunigt 3 Sekunden lang gleichmaessig auf das eingestellte
+     Tempo und rollt dann mit diesem Tempo weiter. Sobald der Auftrieb groesser
+     ist als das Gewicht, hebt es ab. */
+
+  function starte() {
+    aufStart();
+    lauf = { t: 0, abgehoben: false, tAb: 0, vAb: 0, hoehe: 0, fertig: false };
+    setzeGesperrt(true);
+    elStart.innerHTML = "▶ läuft …";
+    elStart.disabled = true;
+    $(".sim-msg").innerHTML = "Das Flugzeug rollt …";
+  }
+
+  function schritt(dt) {
+    if (!lauf || lauf.fertig) return;
+    lauf.t += dt;
+    var t = lauf.t, D = XENDE - X0;
+    var x = t <= T_BESCHL ? X0 + 0.6 * D * (t / T_BESCHL) * (t / T_BESCHL)
+                          : X0 + 0.6 * D + 0.4 * D * (t - T_BESCHL) / (T_GESAMT - T_BESCHL);
+    var u = st.v * Math.min(1, t / T_BESCHL);
+    var L = zeigeKraefte(u);
+    $(".sim-tempo").textContent = Math.round(u) + " km/h";
+    $(".sim-prop").setAttribute("ry", u > 1 ? (8 + 14 * Math.abs(Math.sin(t * 40))).toFixed(1) : 22);
+
+    if (!lauf.abgehoben && L > M.GEWICHT) {
+      // Abhebe-Tempo exakt aus dem Modell, damit die Anzeige nicht von der Bildrate abhaengt
+      lauf.abgehoben = true; lauf.tAb = t; lauf.vAb = Math.min(u, M.abhebeTempo(st.fl, st.a));
+    }
+    if (lauf.abgehoben) {
+      var s = t - lauf.tAb;
+      lauf.hoehe = 70 * s * s + 25 * s;
+      var nick = Math.min(10, s * 25);
+      zeichneFlieger(x, lauf.hoehe, nick);
+      zeichnePfeile(x, lauf.hoehe, L);
+      if (x > 1080 || lauf.hoehe > 300) beende("ab");
+    } else if (x >= XENDE) {
+      zeichneFlieger(XENDE, 0, 0);
+      zeichnePfeile(XENDE, 0, L);
+      beende("ende");
+    } else {
+      zeichneFlieger(x, 0, 0);
+      zeichnePfeile(x, 0, L);
+    }
+  }
+
+  function beende(art) {
+    lauf.fertig = true;
+    var msg = $(".sim-msg");
+    if (art === "ab") {
+      msg.className = "sim-msg gut";
+      msg.innerHTML = "✈ <b>Abgehoben bei " + Math.round(lauf.vAb) + " km/h!</b> Ab diesem Tempo ist der Auftrieb größer als das Gewicht.";
+      zeigeKraefte(st.v);
+      $(".sim-tempo").textContent = "";
+    } else {
+      msg.className = "sim-msg schlecht";
+      var grund;
+      if (st.inv) grund = "Der verkehrte Flügel erzeugt <b>Abtrieb</b>: Er drückt das Flugzeug auf die Bahn.";
+      else if (st.a > M.ABRISS) grund = "Die <b>Strömung ist abgerissen</b>: Der Anstellwinkel ist zu groß.";
+      else grund = "Höchstens " + kn(M.auftrieb(st.v, st.fl, st.a, false)) + " Auftrieb, nötig sind mehr als " + kn(M.GEWICHT) + ".";
+      msg.innerHTML = "🛑 <b>Startbahn zu Ende – zu wenig Auftrieb.</b> " + grund;
+    }
+    elStart.innerHTML = "▶ Nochmal";
+    elStart.disabled = false;
+    setzeGesperrt(false);
+  }
+
+  /* --- Bedienung ------------------------------------------------------- */
+
+  function geaendert() { zeigeEinstellungen(); aufStart(); }
+  elV.addEventListener("input", function () { st.v = +elV.value; geaendert(); });
+  elA.addEventListener("input", function () { st.a = +elA.value; geaendert(); });
+  segKnoepfe.forEach(function (b) {
+    b.addEventListener("click", function () { st.fl = b.getAttribute("data-fl"); geaendert(); });
+  });
+  elInv.addEventListener("click", function () { st.inv = !st.inv; geaendert(); });
+  elStart.addEventListener("click", starte);
+
+  var tAlt = null;
+  function loop(now) {
+    if (tAlt !== null) schritt(Math.min(0.05, (now - tAlt) / 1000));
+    tAlt = now;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  geaendert();
+  // vorspulen: fuer automatische Tests (Chrome headless zeichnet keine Animationsbilder)
+  return { modell: M, zustand: st, starte: starte,
+           vorspulen: function (sek) { for (var i = 0; i < sek * 50; i++) schritt(0.02); } };
+}
+
+window.__sim = StartbahnSim(document.getElementById("sim"));
+</script>
+</body>
+</html>
