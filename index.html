@@ -418,7 +418,7 @@ function StartbahnSim(root) {
       if (st.inv) grund = "Der verkehrte Flügel erzeugt <b>Abtrieb</b>: Er drückt das Flugzeug auf die Bahn.";
       else if (st.a > M.ABRISS) grund = "Die <b>Strömung ist abgerissen</b>: Der Anstellwinkel ist zu groß.";
       else grund = "Höchstens " + kn(M.auftrieb(st.v, st.fl, st.a, false)) + " Auftrieb, nötig sind mehr als " + kn(M.GEWICHT) + ".";
-      msg.innerHTML = "🛑 <b>Startbahn zu Ende – zu wenig Auftrieb.</b> " + grund;
+      msg.innerHTML = "🛑 <b>Startbahn zu Ende: zu wenig Auftrieb.</b> " + grund;
     }
     elStart.innerHTML = "▶ Nochmal";
     elStart.disabled = false;
